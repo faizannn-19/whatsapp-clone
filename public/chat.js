@@ -12,77 +12,100 @@ const searchInput = document.getElementById("searchInput");
 const chatName = document.getElementById("chatName");
 const chatAvatar = document.getElementById("chatAvatar");
 
-let activeContact = "Rahul";
+// Display a message
+function displayMessage(msg) {
+  const div = document.createElement("div");
+  div.className = "message sent";
 
-const chats = {
-  Rahul: [
-    { text: "Hey! How are you?", type: "received", time: "10:30 AM" },
-    { text: "I'm good! How about you?", type: "sent", time: "10:31 AM" },
-  ],
-  Ahmed: [{ text: "Hello!", type: "received", time: "11:00 AM" }],
-  Sarah: [{ text: "Thank you!", type: "received", time: "12:00 PM" }],
-};
+  const text = document.createElement("p");
+  text.textContent = msg.message;
 
-// Display messages
-function renderMessages() {
-  messages.innerHTML = '<div class="date-label">Today</div>';
+  const time = document.createElement("span");
+  time.className = "timestamp";
 
-  chats[activeContact].forEach((msg) => {
-    const div = document.createElement("div");
-    div.className = `message ${msg.type}`;
-
-    const text = document.createElement("p");
-    text.textContent = msg.text;
-
-    const time = document.createElement("span");
-    time.className = "timestamp";
-    time.textContent = msg.time;
-
-    div.append(text, time);
-    messages.appendChild(div);
-  });
-
-  messages.scrollTop = messages.scrollHeight;
-}
-
-// Send message
-messageForm.addEventListener("submit", (e) => {
-  e.preventDefault();
-
-  const text = messageInput.value.trim();
-
-  if (!text) return;
-
-  const time = new Date().toLocaleTimeString([], {
+  time.textContent = new Date(msg.createdAt).toLocaleTimeString([], {
     hour: "2-digit",
     minute: "2-digit",
   });
 
-  chats[activeContact].push({
-    text,
-    type: "sent",
-    time,
-  });
+  div.append(text, time);
+  messages.appendChild(div);
 
-  messageInput.value = "";
-  renderMessages();
-  messageInput.focus();
-});
+  messages.scrollTop = messages.scrollHeight;
+}
 
-// Switch contacts
-contacts.forEach((contact) => {
-  contact.addEventListener("click", () => {
-    contacts.forEach((c) => c.classList.remove("active"));
+// Handle expired token
+function logout() {
+  sessionStorage.removeItem("token");
+  window.location.replace("login.html");
+}
 
-    contact.classList.add("active");
+// Retrieve saved messages
+async function loadMessages() {
+  try {
+    const response = await fetch("/message/all", {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
 
-    activeContact = contact.dataset.name;
+    if (response.status === 401) {
+      return logout();
+    }
 
-    chatName.textContent = activeContact;
-    chatAvatar.textContent = activeContact[0];
+    if (!response.ok) {
+      throw new Error("Failed to load messages");
+    }
 
-    renderMessages();
-  });
+    const data = await response.json();
+
+    messages.innerHTML = "";
+
+    data.forEach(displayMessage);
+  } catch (error) {
+    alert("Unable to load messages");
+  }
+}
+
+// Send and store message
+messageForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+
+  const message = messageInput.value.trim();
+
+  if (!message) return;
+
+  const button = messageForm.querySelector("button");
+  button.disabled = true;
+
+  try {
+    const response = await fetch("/message/send", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ message }),
+    });
+
+    if (response.status === 401) {
+      return logout();
+    }
+
+    const data = await response.json();
+
+    if (response.ok) {
+      displayMessage(data.data);
+      messageInput.value = "";
+      messageInput.focus();
+    } else {
+      alert(data.message);
+    }
+  } catch (error) {
+    alert("Failed to send message");
+  } finally {
+    button.disabled = false;
+  }
 });
 
 // Search contacts
@@ -90,16 +113,25 @@ searchInput.addEventListener("input", () => {
   const query = searchInput.value.toLowerCase();
 
   contacts.forEach((contact) => {
-    const name = contact.dataset.name.toLowerCase();
-
-    contact.style.display = name.includes(query) ? "flex" : "none";
+    contact.style.display = contact.dataset.name.toLowerCase().includes(query)
+      ? "flex"
+      : "none";
   });
 });
 
-// Logout
-document.getElementById("logoutBtn").addEventListener("click", () => {
-  sessionStorage.removeItem("token");
-  window.location.replace("login.html");
+// Temporary saved messages view
+chatName.textContent = "Saved Messages";
+chatAvatar.textContent = "S";
+
+document.querySelector(".chat-header p").textContent = "Your stored messages";
+
+contacts.forEach((contact) => {
+  contact.classList.remove("active");
 });
 
-renderMessages();
+// Logout
+document.getElementById("logoutBtn").addEventListener("click", logout);
+
+if (token) {
+  loadMessages();
+}

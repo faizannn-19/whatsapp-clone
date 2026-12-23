@@ -4,6 +4,7 @@ const express = require("express");
 const path = require("path");
 const sequelize = require("./config/database");
 const userRoutes = require("./routes/user");
+const messageRoutes = require("./routes/message");
 
 const app = express();
 
@@ -14,6 +15,7 @@ app.get("/", (req, res) => {
   res.redirect("/login.html");
 });
 app.use("/user", userRoutes);
+app.use("/message", messageRoutes);
 
 sequelize
   .sync()
