@@ -1,0 +1,27 @@
+require("dotenv").config();
+
+const express = require("express");
+const path = require("path");
+const sequelize = require("./config/database");
+const userRoutes = require("./routes/user");
+
+const app = express();
+
+app.use(express.json());
+
+app.use(express.static(path.join(__dirname, "public")));
+
+app.use("/user", userRoutes);
+
+sequelize
+  .sync()
+  .then(() => {
+    console.log("Database connected successfully");
+
+    app.listen(process.env.PORT, () => {
+      console.log(`Server running on port ${process.env.PORT}`);
+    });
+  })
+  .catch((error) => {
+    console.log("Database connection failed:", error);
+  });
