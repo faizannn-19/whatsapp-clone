@@ -15,6 +15,9 @@ exports.sendMessage = async (req, res) => {
       senderId: req.user.userId,
       message: message.trim(),
     });
+    const io = req.app.get("io");
+
+    io.emit("newMessage", newMessage);
 
     res.status(201).json({
       message: "Message sent successfully",

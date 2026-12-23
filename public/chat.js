@@ -1,4 +1,9 @@
 const token = sessionStorage.getItem("token");
+const socket = io({
+  transports: ["websocket"],
+  auth: { token },
+  autoConnect: false,
+});
 let currentUserId = null;
 
 if (token) {
@@ -29,7 +34,11 @@ const chatAvatar = document.getElementById("chatAvatar");
 
 // Display a message
 function displayMessage(msg) {
+  if (document.getElementById(`message-${msg.id}`)) {
+    return;
+  }
   const div = document.createElement("div");
+  div.id = `message-${msg.id}`;
   div.className =
     Number(msg.senderId) === Number(currentUserId)
       ? "message sent"
@@ -150,6 +159,23 @@ contacts.forEach((contact) => {
 // Logout
 document.getElementById("logoutBtn").addEventListener("click", logout);
 
-if (token) {
+socket.on("newMessage", (msg) => {
+  displayMessage(msg);
+});
+
+socket.on("connect", () => {
+  console.log("WebSocket connected");
   loadMessages();
+});
+
+socket.on("connect_error", (error) => {
+  console.error(error.message);
+
+  if (error.message === "Unauthorized") {
+    logout();
+  }
+});
+
+if (token) {
+  socket.connect();
 }
