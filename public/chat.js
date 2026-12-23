@@ -1,6 +1,5 @@
 const token = sessionStorage.getItem("token");
-const socket = io({
-  transports: ["websocket"],
+const socket = io("http://localhost:3000", {
   auth: { token },
   autoConnect: false,
 });
@@ -95,44 +94,36 @@ async function loadMessages() {
 }
 
 // Send and store message
-messageForm.addEventListener("submit", async (e) => {
+messageForm.addEventListener("submit", (e) => {
   e.preventDefault();
 
   const message = messageInput.value.trim();
 
   if (!message) return;
 
+  if (!socket.connected) {
+    alert("Server disconnected. Please try again.");
+    return;
+  }
+
   const button = messageForm.querySelector("button");
   button.disabled = true;
 
-  try {
-    const response = await fetch("/message/send", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ message }),
-    });
+  socket.timeout(10000).emit("sendMessage", { message }, (error, response) => {
+    button.disabled = false;
 
-    if (response.status === 401) {
-      return logout();
+    if (error) {
+      alert("Delivery not confirmed. Check the chat before retrying.");
+      return;
     }
 
-    const data = await response.json();
-
-    if (response.ok) {
-      displayMessage(data.data);
+    if (response.success) {
       messageInput.value = "";
       messageInput.focus();
     } else {
-      alert(data.message);
+      alert(response.message);
     }
-  } catch (error) {
-    alert("Failed to send message");
-  } finally {
-    button.disabled = false;
-  }
+  });
 });
 
 // Search contacts
