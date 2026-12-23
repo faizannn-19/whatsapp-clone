@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WhatsApp - Chats</title>
+    <link rel="stylesheet" href="chat.css" />
+  </head>
+  <body>
+    <div class="app">
+      <aside class="sidebar">
+        <div class="sidebar-header">
+          <h2>WhatsApp</h2>
+          <button id="logoutBtn">Logout</button>
+        </div>
+
+        <div class="search-box">
+          <input type="text" id="searchInput" placeholder="Search contacts" />
+        </div>
+
+        <div class="contact-list">
+          <div class="contact active" data-name="Rahul">
+            <div class="avatar">R</div>
+            <div class="contact-info">
+              <h3>Rahul</h3>
+              <p>Hey! How are you?</p>
+            </div>
+          </div>
+
+          <div class="contact" data-name="Ahmed">
+            <div class="avatar">A</div>
+            <div class="contact-info">
+              <h3>Ahmed</h3>
+              <p>Hello!</p>
+            </div>
+          </div>
+
+          <div class="contact" data-name="Sarah">
+            <div class="avatar">S</div>
+            <div class="contact-info">
+              <h3>Sarah</h3>
+              <p>Thank you!</p>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <main class="chat-window">
+        <header class="chat-header">
+          <div class="avatar" id="chatAvatar">R</div>
+          <div>
+            <h3 id="chatName">Rahul</h3>
+            <p>Demo contact</p>
+          </div>
+        </header>
+
+        <div class="messages" id="messages">
+          <div class="date-label">Today</div>
+
+          <div class="message received">
+            <p>Hey! How are you?</p>
+            <span class="timestamp">10:30 AM</span>
+          </div>
+
+          <div class="message sent">
+            <p>I'm good! How about you?</p>
+            <span class="timestamp">10:31 AM</span>
+          </div>
+        </div>
+
+        <form class="message-form" id="messageForm">
+          <input
+            type="text"
+            id="messageInput"
+            placeholder="Type a message..."
+            autocomplete="off"
+            required
+          />
+
+          <button type="submit">Send</button>
+        </form>
+      </main>
+    </div>
+
+    <script src="chat.js"></script>
+  </body>
+</html>

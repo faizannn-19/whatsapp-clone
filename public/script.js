@@ -56,9 +56,10 @@ if (loginForm) {
 
       if (response.ok) {
         sessionStorage.setItem("token", data.token);
+        window.location.href = "chat.html";
+      } else {
+        alert(data.message);
       }
-
-      alert(data.message);
     } catch (error) {
       alert("Unable to connect to server");
     }

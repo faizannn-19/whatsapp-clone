@@ -10,7 +10,9 @@ const app = express();
 app.use(express.json());
 
 app.use(express.static(path.join(__dirname, "public")));
-
+app.get("/", (req, res) => {
+  res.redirect("/login.html");
+});
 app.use("/user", userRoutes);
 
 sequelize
