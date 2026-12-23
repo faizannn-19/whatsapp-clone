@@ -1,3 +1,4 @@
+const personalChatHandler = require("./handlers/personalChat");
 const { Server } = require("socket.io");
 const authMiddleware = require("./middleware");
 const chatHandler = require("./handlers/chat");
@@ -11,6 +12,7 @@ module.exports = (server) => {
     console.log("User connected:", socket.user.userId);
 
     chatHandler(io, socket);
+    personalChatHandler(io, socket);
 
     socket.on("disconnect", () => {
       console.log("User disconnected:", socket.user.userId);

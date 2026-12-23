@@ -98,6 +98,7 @@ messageForm.addEventListener("submit", (e) => {
   e.preventDefault();
 
   const message = messageInput.value.trim();
+  const receiverId = document.getElementById("receiverId").value;
 
   if (!message) return;
 
@@ -109,19 +110,25 @@ messageForm.addEventListener("submit", (e) => {
   const button = messageForm.querySelector("button");
   button.disabled = true;
 
-  socket.timeout(10000).emit("sendMessage", { message }, (error, response) => {
+  const event = receiverId ? "new_message" : "sendMessage";
+
+  const data = receiverId
+    ? { receiverId: Number(receiverId), message }
+    : { message };
+
+  socket.timeout(10000).emit(event, data, (error, response) => {
     button.disabled = false;
 
     if (error) {
-      alert("Delivery not confirmed. Check the chat before retrying.");
+      alert("Delivery not confirmed.");
       return;
     }
 
-    if (response.success) {
+    if (response?.success) {
       messageInput.value = "";
       messageInput.focus();
     } else {
-      alert(response.message);
+      alert(response?.message || "Failed to send message");
     }
   });
 });
@@ -153,9 +160,46 @@ document.getElementById("logoutBtn").addEventListener("click", logout);
 socket.on("newMessage", (msg) => {
   displayMessage(msg);
 });
+socket.on("new_message", (msg) => {
+  const div = document.createElement("div");
+
+  div.className =
+    Number(msg.senderId) === Number(currentUserId)
+      ? "message sent"
+      : "message received";
+
+  const label = document.createElement("small");
+  label.textContent = `Private: User ${msg.senderId} → User ${msg.receiverId}`;
+  label.style.color = "#128C7E";
+
+  const text = document.createElement("p");
+  text.textContent = msg.message;
+
+  const time = document.createElement("span");
+  time.className = "timestamp";
+
+  time.textContent = new Date(msg.createdAt).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+  div.append(label, text, time);
+
+  messages.appendChild(div);
+  messages.scrollTop = messages.scrollHeight;
+});
 
 socket.on("connect", () => {
   console.log("WebSocket connected");
+
+  socket.timeout(5000).emit("join_room", (error, response) => {
+    if (!error && response?.success) {
+      console.log("Personal room joined successfully");
+    } else {
+      console.error("Failed to join personal room");
+    }
+  });
+
   loadMessages();
 });
 

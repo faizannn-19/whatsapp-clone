@@ -6,6 +6,7 @@
     <title>WhatsApp - Chats</title>
     <link rel="stylesheet" href="chat.css" />
   </head>
+
   <body>
     <div class="app">
       <aside class="sidebar">
@@ -66,6 +67,20 @@
             <p>I'm good! How about you?</p>
             <span class="timestamp">10:31 AM</span>
           </div>
+        </div>
+
+        <!-- Personal message recipient -->
+        <div style="padding: 10px">
+          <label for="receiverId">Send to:</label>
+
+          <input
+            type="number"
+            id="receiverId"
+            min="1"
+            placeholder="Enter receiver's user ID"
+          />
+
+          <small>Leave empty for community chat.</small>
         </div>
 
         <form class="message-form" id="messageForm">
