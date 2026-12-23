@@ -33,9 +33,6 @@ exports.sendMessage = async (req, res) => {
 exports.getMessages = async (req, res) => {
   try {
     const messages = await Message.findAll({
-      where: {
-        senderId: req.user.userId,
-      },
       order: [
         ["createdAt", "ASC"],
         ["id", "ASC"],

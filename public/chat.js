@@ -1,4 +1,19 @@
 const token = sessionStorage.getItem("token");
+let currentUserId = null;
+
+if (token) {
+  try {
+    const payload = token.split(".")[1];
+    const decoded = JSON.parse(
+      atob(payload.replace(/-/g, "+").replace(/_/g, "/")),
+    );
+
+    currentUserId = decoded.userId;
+  } catch (error) {
+    sessionStorage.removeItem("token");
+    window.location.replace("login.html");
+  }
+}
 
 if (!token) {
   window.location.replace("login.html");
@@ -15,7 +30,10 @@ const chatAvatar = document.getElementById("chatAvatar");
 // Display a message
 function displayMessage(msg) {
   const div = document.createElement("div");
-  div.className = "message sent";
+  div.className =
+    Number(msg.senderId) === Number(currentUserId)
+      ? "message sent"
+      : "message received";
 
   const text = document.createElement("p");
   text.textContent = msg.message;
@@ -120,10 +138,10 @@ searchInput.addEventListener("input", () => {
 });
 
 // Temporary saved messages view
-chatName.textContent = "Saved Messages";
-chatAvatar.textContent = "S";
+chatName.textContent = "General Chat";
+chatAvatar.textContent = "G";
 
-document.querySelector(".chat-header p").textContent = "Your stored messages";
+document.querySelector(".chat-header p").textContent = "Community chat";
 
 contacts.forEach((contact) => {
   contact.classList.remove("active");
