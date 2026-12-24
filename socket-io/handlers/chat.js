@@ -1,4 +1,5 @@
 const Message = require("../../models/message");
+const { validateMedia } = require("../../services/media");
 
 module.exports = (io, socket) => {
   socket.on("sendMessage", async (data, callback) => {
@@ -12,18 +13,27 @@ module.exports = (io, socket) => {
         });
       }
 
-      const message = data?.message;
+      const message =
+        typeof data?.message === "string" ? data.message.trim() : "";
 
-      if (typeof message !== "string" || !message.trim()) {
+      const mediaKey = data?.mediaKey;
+      const fileName =
+        typeof data?.fileName === "string" ? data.fileName.slice(0, 255) : null;
+
+      if (!message && !mediaKey) {
         return reply({
           success: false,
           message: "Message cannot be empty",
         });
       }
 
+      const media = await validateMedia(mediaKey, socket.user.userId);
+
       const newMessage = await Message.create({
         senderId: socket.user.userId,
-        message: message.trim(),
+        message,
+        ...media,
+        fileName: mediaKey ? fileName : null,
       });
 
       io.emit("newMessage", newMessage);

@@ -257,3 +257,52 @@ button:disabled {
   color: #008069;
   margin-bottom: 5px;
 }
+#attachBtn {
+  background: transparent;
+  border: none;
+  font-size: 24px;
+  cursor: pointer;
+  padding: 8px;
+  flex-shrink: 0;
+}
+
+#attachBtn:hover {
+  background: rgba(0, 0, 0, 0.08);
+  border-radius: 50%;
+}
+
+#mediaInput {
+  display: none;
+}
+.message img {
+  max-width: 250px;
+  width: 100%;
+  border-radius: 8px;
+  margin-bottom: 5px;
+  cursor: pointer;
+}
+
+.message video {
+  max-width: 280px;
+  width: 100%;
+  border-radius: 8px;
+  margin-bottom: 5px;
+}
+
+.message a {
+  display: block;
+  color: #075e54;
+  font-weight: 500;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  margin: 8px 0;
+}
+
+.message a:hover {
+  text-decoration: underline;
+}
+
+#attachBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

@@ -1,5 +1,6 @@
 const User = require("../../models/user");
 const PersonalMessage = require("../../models/personalMessage");
+const { validateMedia } = require("../../services/media");
 
 module.exports = (io, socket) => {
   socket.on("join_room", async (data, callback) => {
@@ -46,6 +47,7 @@ module.exports = (io, socket) => {
 
       socket.data.activeRoom = roomId;
       socket.data.receiverId = receiverId;
+
       await PersonalMessage.update(
         { isRead: true },
         {
@@ -56,6 +58,7 @@ module.exports = (io, socket) => {
           },
         },
       );
+
       const messages = await PersonalMessage.findAll({
         where: { roomId },
         order: [
@@ -71,14 +74,18 @@ module.exports = (io, socket) => {
       });
     } catch (error) {
       console.error(error);
+
       reply({
         success: false,
         message: "Failed to join room",
       });
     }
   });
-  socket.on("mark_read", async ({ roomId } = {}) => {
+
+  socket.on("mark_read", async (data) => {
     try {
+      const roomId = data?.roomId;
+
       if (socket.user.exp * 1000 <= Date.now()) return;
 
       if (
@@ -102,6 +109,7 @@ module.exports = (io, socket) => {
       console.error(error);
     }
   });
+
   socket.on("leave_room", async () => {
     if (socket.data.activeRoom) {
       await socket.leave(socket.data.activeRoom);
@@ -124,14 +132,20 @@ module.exports = (io, socket) => {
 
       const roomId = socket.data.activeRoom;
       const receiverId = socket.data.receiverId;
-      const message = data?.message;
+
+      const message =
+        typeof data?.message === "string" ? data.message.trim() : "";
+
+      const mediaKey = data?.mediaKey;
+
+      const fileName =
+        typeof data?.fileName === "string" ? data.fileName.slice(0, 255) : null;
 
       if (
         !roomId ||
         data?.roomId !== roomId ||
         !socket.rooms.has(roomId) ||
-        typeof message !== "string" ||
-        !message.trim()
+        (!message && !mediaKey)
       ) {
         return reply({
           success: false,
@@ -139,14 +153,26 @@ module.exports = (io, socket) => {
         });
       }
 
+      const media = await validateMedia(mediaKey, socket.user.userId);
+
+      if (socket.data.activeRoom !== roomId || !socket.rooms.has(roomId)) {
+        return reply({
+          success: false,
+          message: "Conversation changed",
+        });
+      }
+
       const newMessage = await PersonalMessage.create({
         senderId: socket.user.userId,
         receiverId,
         roomId,
-        message: message.trim(),
+        message,
+        ...media,
+        fileName: mediaKey ? fileName : null,
       });
 
       io.to(roomId).emit("new_message", newMessage);
+
       const sender = await User.findByPk(socket.user.userId, {
         attributes: ["id", "name"],
       });
@@ -159,6 +185,7 @@ module.exports = (io, socket) => {
       reply({ success: true });
     } catch (error) {
       console.error(error);
+
       reply({
         success: false,
         message: "Failed to send message",

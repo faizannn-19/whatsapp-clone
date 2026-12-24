@@ -11,6 +11,7 @@ const sequelize = require("./config/database");
 const userRoutes = require("./routes/user");
 const messageRoutes = require("./routes/message");
 const initializeSocket = require("./socket-io");
+const mediaRoutes = require("./routes/media");
 
 const app = express();
 const server = http.createServer(app);
@@ -22,6 +23,7 @@ app.set("io", io);
 app.use(express.json());
 app.use(express.static(path.join(__dirname, "public")));
 app.use("/group", groupRoutes);
+app.use("/media", mediaRoutes);
 app.get("/", (req, res) => {
   res.redirect("/login.html");
 });

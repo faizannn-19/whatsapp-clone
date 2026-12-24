@@ -32,6 +32,22 @@ const PersonalMessage = sequelize.define("personalMessage", {
     type: DataTypes.TEXT,
     allowNull: false,
   },
+  mediaKey: {
+    type: DataTypes.STRING,
+    allowNull: true,
+  },
+  mediaType: {
+    type: DataTypes.STRING,
+    allowNull: true,
+  },
+  fileName: {
+    type: DataTypes.STRING,
+    allowNull: true,
+  },
+  fileSize: {
+    type: DataTypes.INTEGER,
+    allowNull: true,
+  },
   isRead: {
     type: DataTypes.BOOLEAN,
     allowNull: false,

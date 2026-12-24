@@ -1,15 +1,25 @@
 const GroupMember = require("../../models/groupMember");
 const GroupMessage = require("../../models/groupMessage");
 const User = require("../../models/user");
+const { validateMedia } = require("../../services/media");
 
 module.exports = (io, socket) => {
   socket.on("join_group", async (data, callback) => {
+    const reply = typeof callback === "function" ? callback : () => {};
+
     try {
       const groupId = Number(data?.groupId);
       const userId = socket.user.userId;
 
       if (socket.user.exp * 1000 <= Date.now()) {
-        return callback({ success: false });
+        return reply({ success: false });
+      }
+
+      if (!Number.isInteger(groupId) || groupId <= 0) {
+        return reply({
+          success: false,
+          message: "Invalid group",
+        });
       }
 
       const member = await GroupMember.findOne({
@@ -17,7 +27,7 @@ module.exports = (io, socket) => {
       });
 
       if (!member) {
-        return callback({
+        return reply({
           success: false,
           message: "You are not a group member",
         });
@@ -42,7 +52,9 @@ module.exports = (io, socket) => {
 
       const history = await Promise.all(
         messages.map(async (msg) => {
-          const sender = await User.findByPk(msg.senderId);
+          const sender = await User.findByPk(msg.senderId, {
+            attributes: ["id", "name"],
+          });
 
           return {
             ...msg.toJSON(),
@@ -51,24 +63,32 @@ module.exports = (io, socket) => {
         }),
       );
 
-      callback({
+      reply({
         success: true,
         roomId,
         messages: history,
       });
     } catch (error) {
       console.error(error);
-      callback({ success: false });
+      reply({ success: false });
     }
   });
+
   socket.on("group_message", async (data, callback) => {
     const reply = typeof callback === "function" ? callback : () => {};
 
     try {
       const groupId = Number(data?.groupId);
       const userId = socket.user.userId;
-      const message = data?.message;
       const roomId = `group:${groupId}`;
+
+      const message =
+        typeof data?.message === "string" ? data.message.trim() : "";
+
+      const mediaKey = data?.mediaKey;
+
+      const fileName =
+        typeof data?.fileName === "string" ? data.fileName.slice(0, 255) : null;
 
       if (socket.user.exp * 1000 <= Date.now()) {
         return reply({ success: false });
@@ -77,12 +97,14 @@ module.exports = (io, socket) => {
       if (
         !Number.isInteger(groupId) ||
         groupId <= 0 ||
-        typeof message !== "string" ||
-        !message.trim() ||
+        (!message && !mediaKey) ||
         socket.data.activeGroup !== roomId ||
         !socket.rooms.has(roomId)
       ) {
-        return reply({ success: false });
+        return reply({
+          success: false,
+          message: "Invalid message or group",
+        });
       }
 
       const member = await GroupMember.findOne({
@@ -90,16 +112,32 @@ module.exports = (io, socket) => {
       });
 
       if (!member) {
-        return reply({ success: false });
+        return reply({
+          success: false,
+          message: "You are not a group member",
+        });
+      }
+
+      const media = await validateMedia(mediaKey, userId);
+
+      if (socket.data.activeGroup !== roomId || !socket.rooms.has(roomId)) {
+        return reply({
+          success: false,
+          message: "Conversation changed",
+        });
       }
 
       const newMessage = await GroupMessage.create({
         groupId,
         senderId: userId,
-        message: message.trim(),
+        message,
+        ...media,
+        fileName: mediaKey ? fileName : null,
       });
 
-      const sender = await User.findByPk(userId);
+      const sender = await User.findByPk(userId, {
+        attributes: ["id", "name"],
+      });
 
       io.to(roomId).emit("group_message", {
         ...newMessage.toJSON(),
@@ -109,7 +147,11 @@ module.exports = (io, socket) => {
       reply({ success: true });
     } catch (error) {
       console.error(error);
-      reply({ success: false });
+
+      reply({
+        success: false,
+        message: "Failed to send group message",
+      });
     }
   });
 

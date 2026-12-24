@@ -34,7 +34,13 @@ const chatAvatar = document.getElementById("chatAvatar");
 const chatStatus = document.getElementById("chatStatus");
 const createGroupBtn = document.getElementById("createGroupBtn");
 const addMemberBtn = document.getElementById("addMemberBtn");
+const attachBtn = document.getElementById("attachBtn");
+const mediaInput = document.getElementById("mediaInput");
 
+let selectedFile = null;
+let pendingMessages = [];
+let sending = false;
+const defaultPlaceholder = messageInput.placeholder;
 let activeGroup = null;
 
 let activeUser = null;
@@ -88,7 +94,14 @@ function displayMessage(msg) {
     div.appendChild(sender);
   }
 
-  div.append(text, time);
+  if (msg.mediaKey) {
+    const attachment = document.createElement("div");
+    attachment.textContent = "Loading attachment...";
+    div.appendChild(attachment);
+    renderMedia(msg, attachment);
+  }
+  if (msg.message) div.appendChild(text);
+  div.appendChild(time);
   messages.appendChild(div);
   messages.scrollTop = messages.scrollHeight;
 }
@@ -182,7 +195,8 @@ async function loadConversations() {
       const contact = document.getElementById(`contact-${user.id}`);
 
       if (contact) {
-        contact.querySelector(".contact-info p").textContent = user.lastMessage;
+        contact.querySelector(".contact-info p").textContent =
+          user.lastMessage || "📎 Attachment";
 
         unreadCounts[user.id] = Number(user.unreadCount) || 0;
 
@@ -253,6 +267,7 @@ function openPersonalChat(user) {
   activeGroup = null;
   addMemberBtn.style.display = "none";
 
+  resetAttachment();
   const version = ++chatVersion;
 
   activeUser = user;
@@ -297,6 +312,7 @@ async function openCommunityChat() {
 
   activeGroup = null;
   addMemberBtn.style.display = "none";
+  resetAttachment();
   const version = ++chatVersion;
 
   if (socket.connected) {
@@ -342,53 +358,62 @@ async function openCommunityChat() {
 }
 
 // Send messages
-messageForm.addEventListener("submit", (e) => {
+messageForm.addEventListener("submit", async (e) => {
   e.preventDefault();
-
   const message = messageInput.value.trim();
-
-  if (!message) return;
-
-  if (!socket.connected || loadingChat) {
+  const file = selectedFile;
+  if ((!message && !file) || sending) return;
+  if (!socket.connected || loadingChat || (activeUser && !activeRoom)) {
     alert("Please wait for the chat to connect.");
     return;
   }
-
-  if (activeUser && !activeRoom) return;
-
-  const button = messageForm.querySelector("button");
-  button.disabled = true;
-
   const version = chatVersion;
   const event = activeGroup
     ? "group_message"
     : activeUser
       ? "new_message"
       : "sendMessage";
-
   const data = activeGroup
     ? { groupId: activeGroup.id, message }
     : activeUser
       ? { roomId: activeRoom, message }
       : { message };
-
-  socket.timeout(10000).emit(event, data, (error, response) => {
-    button.disabled = false;
-
-    if (error) {
-      alert("Delivery not confirmed.");
-      return;
+  const button =
+    messageForm.querySelector('button[type="submit"]') ||
+    [...messageForm.querySelectorAll("button")].find((b) => b !== attachBtn);
+  sending = true;
+  if (button) button.disabled = true;
+  attachBtn.disabled = true;
+  try {
+    if (file) {
+      const uploaded = await uploadMedia(file);
+      data.mediaKey = uploaded.mediaKey;
+      data.fileName = uploaded.fileName;
     }
-
-    if (response?.success) {
-      if (version === chatVersion && messageInput.value.trim() === message) {
-        messageInput.value = "";
-        messageInput.focus();
-      }
-    } else {
-      alert(response?.message || "Failed to send message");
+    if (version !== chatVersion || !socket.connected || loadingChat)
+      throw new Error("Conversation changed. Please send again.");
+    await new Promise((resolve, reject) => {
+      socket.timeout(20000).emit(event, data, (error, response) => {
+        if (error) return reject(new Error("Delivery not confirmed."));
+        if (!response?.success)
+          return reject(
+            new Error(response?.message || "Failed to send message"),
+          );
+        resolve();
+      });
+    });
+    if (version === chatVersion) {
+      if (messageInput.value.trim() === message) messageInput.value = "";
+      resetAttachment();
+      messageInput.focus();
     }
-  });
+  } catch (error) {
+    alert(error.message);
+  } finally {
+    sending = false;
+    if (button) button.disabled = false;
+    attachBtn.disabled = false;
+  }
 });
 
 // Receive community messages
@@ -422,7 +447,9 @@ socket.on("personal_notification", ({ sender, message }) => {
   if (!contact) return;
 
   const preview = contact.querySelector(".contact-info p");
-  preview.textContent = message.message;
+  preview.textContent =
+    message.message ||
+    (message.mediaKey ? "📎 " + (message.fileName || "Attachment") : "");
 
   if (Number(activeUser?.id) !== Number(sender.id)) {
     unreadCounts[sender.id] = (unreadCounts[sender.id] || 0) + 1;
@@ -480,9 +507,6 @@ communityChat.addEventListener("click", () => {
 
 document.getElementById("logoutBtn").addEventListener("click", logout);
 
-if (token && currentUserId) {
-  socket.connect();
-}
 createGroupBtn.addEventListener("click", async () => {
   const name = prompt("Enter group name:");
 
@@ -550,6 +574,7 @@ async function loadGroups() {
 function openGroupChat(group) {
   if (!socket.connected || loadingChat) return;
 
+  resetAttachment();
   const version = ++chatVersion;
 
   socket.emit("leave_room");
@@ -645,3 +670,124 @@ addMemberBtn.addEventListener("click", async () => {
 socket.on("group_added", () => {
   loadGroups();
 });
+attachBtn.addEventListener("click", () => {
+  if (selectedFile) {
+    resetAttachment();
+    return;
+  }
+  mediaInput.click();
+});
+
+mediaInput.addEventListener("change", () => {
+  const file = mediaInput.files[0];
+
+  if (!file) return;
+
+  if (file.size > 10 * 1024 * 1024) {
+    alert("Maximum file size is 10 MB");
+    resetAttachment();
+    return;
+  }
+
+  selectedFile = file;
+
+  attachBtn.textContent = "📎 ✓";
+  attachBtn.title = `Remove ${file.name}`;
+
+  messageInput.placeholder = `Caption for ${file.name}`;
+});
+async function uploadMedia(file) {
+  const formData = new FormData();
+
+  formData.append("file", file);
+
+  const response = await fetch("/media/upload", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+    body: formData,
+  });
+
+  if (response.status === 401) {
+    logout();
+    throw new Error("Session expired");
+  }
+
+  if (!response.ok) {
+    throw new Error("Failed to upload file");
+  }
+
+  return await response.json();
+}
+
+function resetAttachment() {
+  selectedFile = null;
+  mediaInput.value = "";
+  attachBtn.textContent = "📎";
+  attachBtn.title = "Attach file";
+  messageInput.placeholder = defaultPlaceholder;
+}
+
+async function renderMedia(msg, container) {
+  try {
+    const response = await fetch(
+      `/media/url?key=${encodeURIComponent(msg.mediaKey)}`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+      },
+    );
+    if (response.status === 401) return logout();
+    if (!response.ok) throw new Error("Unable to load attachment");
+    const { url } = await response.json();
+    container.textContent = "";
+    const type = msg.mediaType || "";
+    if (type.startsWith("image/")) {
+      const img = document.createElement("img");
+      img.src = url;
+      img.alt = msg.fileName || "Image";
+      img.style.cssText =
+        "display:block;max-width:100%;width:260px;height:auto;border-radius:8px";
+      img.addEventListener("load", () => {
+        if (container.isConnected) messages.scrollTop = messages.scrollHeight;
+      });
+      container.appendChild(img);
+    } else if (type.startsWith("video/")) {
+      const video = document.createElement("video");
+      video.src = url;
+      video.controls = true;
+      video.preload = "metadata";
+      video.style.cssText =
+        "display:block;max-width:100%;width:280px;border-radius:8px";
+      container.appendChild(video);
+    }
+    const link = document.createElement("a");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = "📎 " + (msg.fileName || "Open attachment");
+    link.style.cssText = "display:block;overflow-wrap:anywhere;margin:5px 0";
+    link.addEventListener("click", async (e) => {
+      e.preventDefault();
+      const tab = window.open("about:blank", "_blank");
+      if (!tab) return alert("Allow popups to open the attachment.");
+      tab.opener = null;
+      try {
+        const fresh = await fetch(
+          `/media/url?key=${encodeURIComponent(msg.mediaKey)}`,
+          { headers: { Authorization: `Bearer ${token}` } },
+        );
+        if (!fresh.ok) throw new Error("Unable to open attachment");
+        tab.location.href = (await fresh.json()).url;
+      } catch (error) {
+        tab.close();
+        alert(error.message);
+      }
+    });
+    container.appendChild(link);
+  } catch (error) {
+    container.textContent = "Attachment unavailable";
+  }
+}
+
+if (token && currentUserId) socket.connect();
