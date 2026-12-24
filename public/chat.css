@@ -227,3 +227,33 @@ button:disabled {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.group-actions {
+  padding: 10px 15px;
+}
+
+#createGroupBtn,
+#addMemberBtn {
+  background: #008069;
+  color: white;
+  border: none;
+  padding: 10px 15px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+#createGroupBtn {
+  width: 100%;
+}
+
+#createGroupBtn:hover,
+#addMemberBtn:hover {
+  background: #006b57;
+}
+.sender-name {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: #008069;
+  margin-bottom: 5px;
+}

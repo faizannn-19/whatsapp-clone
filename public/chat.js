@@ -32,6 +32,10 @@ const communityChat = document.getElementById("communityChat");
 const chatName = document.getElementById("chatName");
 const chatAvatar = document.getElementById("chatAvatar");
 const chatStatus = document.getElementById("chatStatus");
+const createGroupBtn = document.getElementById("createGroupBtn");
+const addMemberBtn = document.getElementById("addMemberBtn");
+
+let activeGroup = null;
 
 let activeUser = null;
 let activeRoom = null;
@@ -47,7 +51,13 @@ function logout() {
 }
 
 function displayMessage(msg) {
-  const id = `message-${msg.id}`;
+  const chatType = activeGroup
+    ? "group"
+    : activeUser
+      ? "personal"
+      : "community";
+
+  const id = `${chatType}-message-${msg.id}`;
 
   if (document.getElementById(id)) return;
 
@@ -68,6 +78,15 @@ function displayMessage(msg) {
     hour: "2-digit",
     minute: "2-digit",
   });
+
+  if (activeGroup && Number(msg.senderId) !== Number(currentUserId)) {
+    const sender = document.createElement("span");
+
+    sender.className = "sender-name";
+    sender.textContent = msg.senderName || "Unknown";
+
+    div.appendChild(sender);
+  }
 
   div.append(text, time);
   messages.appendChild(div);
@@ -230,6 +249,9 @@ function highlightContact(id) {
 // Open personal conversation
 function openPersonalChat(user) {
   if (!socket.connected || loadingChat) return;
+  socket.emit("leave_group");
+  activeGroup = null;
+  addMemberBtn.style.display = "none";
 
   const version = ++chatVersion;
 
@@ -269,6 +291,12 @@ function openPersonalChat(user) {
 
 // Open community conversation
 async function openCommunityChat() {
+  if (socket.connected) {
+    socket.emit("leave_group");
+  }
+
+  activeGroup = null;
+  addMemberBtn.style.display = "none";
   const version = ++chatVersion;
 
   if (socket.connected) {
@@ -332,9 +360,17 @@ messageForm.addEventListener("submit", (e) => {
   button.disabled = true;
 
   const version = chatVersion;
-  const event = activeUser ? "new_message" : "sendMessage";
+  const event = activeGroup
+    ? "group_message"
+    : activeUser
+      ? "new_message"
+      : "sendMessage";
 
-  const data = activeUser ? { roomId: activeRoom, message } : { message };
+  const data = activeGroup
+    ? { groupId: activeGroup.id, message }
+    : activeUser
+      ? { roomId: activeRoom, message }
+      : { message };
 
   socket.timeout(10000).emit(event, data, (error, response) => {
     button.disabled = false;
@@ -357,7 +393,7 @@ messageForm.addEventListener("submit", (e) => {
 
 // Receive community messages
 socket.on("newMessage", (msg) => {
-  if (!activeUser) {
+  if (!activeUser && !activeGroup) {
     receiveMessage(msg);
   }
 });
@@ -407,11 +443,15 @@ socket.on("personal_notification", ({ sender, message }) => {
 // Socket connection
 socket.on("connect", () => {
   console.log("Socket connected");
+
   loadConversations();
+  loadGroups();
 
   loadingChat = false;
 
-  if (activeUser) {
+  if (activeGroup) {
+    openGroupChat(activeGroup);
+  } else if (activeUser) {
     openPersonalChat(activeUser);
   } else {
     openCommunityChat();
@@ -443,3 +483,165 @@ document.getElementById("logoutBtn").addEventListener("click", logout);
 if (token && currentUserId) {
   socket.connect();
 }
+createGroupBtn.addEventListener("click", async () => {
+  const name = prompt("Enter group name:");
+
+  if (!name || !name.trim()) return;
+
+  try {
+    const response = await fetch("/group/create", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        name: name.trim(),
+      }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      alert(data.message || "Failed to create group");
+      return;
+    }
+
+    addGroupContact({ ...data, role: "admin" });
+    alert("Group created successfully!");
+  } catch (error) {
+    console.error(error);
+    alert("Unable to create group");
+  }
+});
+function addGroupContact(group) {
+  if (document.getElementById(`group-${group.id}`)) return;
+
+  const contact = createContact(group);
+
+  contact.id = `group-${group.id}`;
+
+  contact.querySelector(".contact-info p").textContent = "Group chat";
+
+  contact.addEventListener("click", () => {
+    openGroupChat(group);
+  });
+
+  contactList.appendChild(contact);
+}
+
+async function loadGroups() {
+  try {
+    const response = await fetch("/group/all", {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!response.ok) return;
+
+    const groups = await response.json();
+
+    groups.forEach(addGroupContact);
+  } catch (error) {
+    console.error(error);
+  }
+}
+function openGroupChat(group) {
+  if (!socket.connected || loadingChat) return;
+
+  const version = ++chatVersion;
+
+  socket.emit("leave_room");
+
+  activeUser = null;
+  activeRoom = null;
+  activeGroup = group;
+  loadingChat = true;
+  pendingMessages = [];
+
+  messages.innerHTML = "";
+
+  chatName.textContent = group.name;
+  chatAvatar.textContent = group.name.charAt(0).toUpperCase();
+  chatStatus.textContent = "Group chat";
+
+  addMemberBtn.style.display = group.role === "admin" ? "inline-block" : "none";
+
+  highlightContact(`group-${group.id}`);
+
+  socket
+    .timeout(10000)
+    .emit("join_group", { groupId: group.id }, (error, response) => {
+      if (version !== chatVersion) return;
+
+      if (error || !response?.success) {
+        alert("Unable to open group");
+        openCommunityChat();
+        return;
+      }
+
+      renderHistory(response.messages || []);
+    });
+}
+socket.on("group_message", (msg) => {
+  if (activeGroup && Number(msg.groupId) === Number(activeGroup.id)) {
+    receiveMessage(msg);
+  }
+});
+addMemberBtn.addEventListener("click", async () => {
+  if (!activeGroup || activeGroup.role !== "admin") return;
+
+  const groupId = activeGroup.id;
+  const query = prompt("Enter user's email or phone number:");
+
+  if (!query || !query.trim()) return;
+
+  try {
+    const searchResponse = await fetch(
+      `/user/search?query=${encodeURIComponent(query.trim())}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      },
+    );
+
+    if (!searchResponse.ok) {
+      throw new Error("Search failed");
+    }
+
+    const users = await searchResponse.json();
+
+    if (!users.length) {
+      alert("User not found");
+      return;
+    }
+
+    const user = users[0];
+
+    if (!confirm(`Add ${user.name} to the group?`)) return;
+
+    const response = await fetch("/group/add-member", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        groupId,
+        userId: user.id,
+      }),
+    });
+
+    const data = await response.json();
+
+    alert(data.message);
+  } catch (error) {
+    console.error(error);
+    alert("Unable to add member");
+  }
+});
+socket.on("group_added", () => {
+  loadGroups();
+});
