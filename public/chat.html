@@ -67,6 +67,30 @@
           accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,application/pdf,text/plain"
           hidden
         />
+        <!-- AI Suggestions -->
+        <div class="ai-container">
+          <div class="ai-controls">
+            <label class="ai-toggle">
+              <input type="checkbox" id="aiToggle" />
+              ✨ Gemini AI
+            </label>
+
+            <select id="aiTone">
+              <option value="casual">Casual</option>
+              <option value="friendly">Friendly</option>
+              <option value="professional">Professional</option>
+            </select>
+          </div>
+
+          <small id="aiPrivacy">
+            Enabling AI sends draft text and incoming messages to Gemini for
+            suggestions.
+          </small>
+
+          <div id="aiStatus"></div>
+
+          <div id="aiSuggestions" class="ai-suggestions"></div>
+        </div>
         <form class="message-form" id="messageForm">
           <input
             type="text"
@@ -83,5 +107,6 @@
 
     <script src="/socket.io/socket.io.js"></script>
     <script src="chat.js"></script>
+    <script src="ai.js"></script>
   </body>
 </html>

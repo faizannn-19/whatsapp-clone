@@ -333,3 +333,77 @@ button:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
+.ai-container {
+  background: #f0f2f5;
+  padding: 10px 15px;
+  border-top: 1px solid #ddd;
+}
+
+.ai-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ai-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #075e54;
+  font-size: 14px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+#aiToggle {
+  accent-color: #128c7e;
+  width: 16px;
+  height: 16px;
+}
+
+#aiTone {
+  padding: 6px 12px;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  background: white;
+  color: #075e54;
+  cursor: pointer;
+}
+
+#aiPrivacy {
+  display: block;
+  color: #667781;
+  font-size: 11px;
+  margin-top: 6px;
+}
+
+#aiStatus {
+  color: #667781;
+  font-size: 12px;
+  font-style: italic;
+}
+
+.ai-suggestions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ai-suggestions button {
+  background: white;
+  color: #075e54;
+  border: 1px solid #128c7e;
+  border-radius: 20px;
+  padding: 8px 14px;
+  margin-top: 8px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.ai-suggestions button:hover {
+  background: #128c7e;
+  color: white;
+}

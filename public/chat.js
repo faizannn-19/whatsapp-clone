@@ -134,6 +134,10 @@ function receiveMessage(msg) {
     pendingMessages.push(msg);
   } else {
     displayMessage(msg);
+
+    if (typeof generateSmartReplies === "function") {
+      generateSmartReplies(msg);
+    }
   }
 }
 
@@ -281,6 +285,9 @@ function openPersonalChat(user) {
 
   resetAttachment();
   const version = ++chatVersion;
+  if (typeof clearAISuggestions === "function") {
+    clearAISuggestions();
+  }
 
   activeUser = user;
   activeRoom = null;
@@ -326,6 +333,9 @@ async function openCommunityChat() {
   addMemberBtn.style.display = "none";
   resetAttachment();
   const version = ++chatVersion;
+  if (typeof clearAISuggestions === "function") {
+    clearAISuggestions();
+  }
 
   if (socket.connected) {
     socket.emit("leave_room");
@@ -588,6 +598,9 @@ function openGroupChat(group) {
 
   resetAttachment();
   const version = ++chatVersion;
+  if (typeof clearAISuggestions === "function") {
+    clearAISuggestions();
+  }
 
   socket.emit("leave_room");
 

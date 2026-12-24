@@ -8,7 +8,7 @@ require("./models/archivedChat");
 const express = require("express");
 const path = require("path");
 const http = require("http");
-
+const aiRoutes = require("./routes/ai");
 const groupRoutes = require("./routes/group");
 const sequelize = require("./config/database");
 const userRoutes = require("./routes/user");
@@ -41,6 +41,7 @@ app.use("/user", userRoutes);
 app.use("/message", messageRoutes);
 app.use("/group", groupRoutes);
 app.use("/media", mediaRoutes);
+app.use("/ai", aiRoutes);
 
 // Database connection
 sequelize
