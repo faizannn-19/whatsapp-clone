@@ -1,4 +1,6 @@
 const Message = require("../models/message");
+const { Op } = require("sequelize");
+const getArchivedMessages = require("../services/archiveHistory");
 
 // Send message
 exports.sendMessage = async (req, res) => {
@@ -15,6 +17,7 @@ exports.sendMessage = async (req, res) => {
       senderId: req.user.userId,
       message: message.trim(),
     });
+
     const io = req.app.get("io");
 
     io.emit("newMessage", newMessage);
@@ -32,15 +35,54 @@ exports.sendMessage = async (req, res) => {
   }
 };
 
-// Retrieve messages
+// Retrieve recent and archived messages
 exports.getMessages = async (req, res) => {
   try {
-    const messages = await Message.findAll({
-      order: [
-        ["createdAt", "ASC"],
-        ["id", "ASC"],
-      ],
+    const beforeId = req.query.beforeId ? Number(req.query.beforeId) : null;
+
+    if (
+      beforeId !== null &&
+      (!Number.isSafeInteger(beforeId) || beforeId <= 0)
+    ) {
+      return res.status(400).json({
+        message: "Invalid message ID",
+      });
+    }
+
+    const where = {};
+
+    if (beforeId) {
+      where.id = {
+        [Op.lt]: beforeId,
+      };
+    }
+
+    const recentMessages = await Message.findAll({
+      where,
+      order: [["id", "DESC"]],
+      limit: 50,
     });
+
+    const archivedMessages = await getArchivedMessages(
+      "community",
+      {},
+      beforeId,
+    );
+
+    const uniqueMessages = new Map();
+
+    archivedMessages.forEach((msg) => {
+      uniqueMessages.set(Number(msg.id), msg);
+    });
+
+    recentMessages.forEach((msg) => {
+      uniqueMessages.set(Number(msg.id), msg.toJSON());
+    });
+
+    const messages = [...uniqueMessages.values()]
+      .sort((a, b) => Number(b.id) - Number(a.id))
+      .slice(0, 50)
+      .reverse();
 
     res.status(200).json(messages);
   } catch (error) {

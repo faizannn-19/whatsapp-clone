@@ -306,3 +306,30 @@ button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
+.history-container {
+  display: flex;
+  justify-content: center;
+  background: #efeae2;
+}
+
+#loadOlderBtn {
+  background: white;
+  color: #075e54;
+  padding: 8px 18px;
+  margin: 10px;
+  border: none;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 1px 4px #0002;
+}
+
+#loadOlderBtn:hover {
+  background: #d9fdd3;
+}
+
+#loadOlderBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

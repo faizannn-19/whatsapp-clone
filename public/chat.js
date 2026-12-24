@@ -36,7 +36,10 @@ const createGroupBtn = document.getElementById("createGroupBtn");
 const addMemberBtn = document.getElementById("addMemberBtn");
 const attachBtn = document.getElementById("attachBtn");
 const mediaInput = document.getElementById("mediaInput");
+const loadOlderBtn = document.getElementById("loadOlderBtn");
 
+let oldestMessageId = null;
+let loadingOlder = false;
 let selectedFile = null;
 let pendingMessages = [];
 let sending = false;
@@ -109,10 +112,19 @@ function displayMessage(msg) {
 function renderHistory(history) {
   messages.innerHTML = "";
 
-  [...history, ...pendingMessages]
-    .sort((a, b) => Number(a.id) - Number(b.id))
-    .forEach(displayMessage);
+  const allMessages = [...history, ...pendingMessages].sort(
+    (a, b) => Number(a.id) - Number(b.id),
+  );
 
+  allMessages.forEach(displayMessage);
+
+  oldestMessageId = allMessages.length ? Number(allMessages[0].id) : null;
+
+  loadOlderBtn.hidden = history.length < 50;
+  loadOlderBtn.disabled = false;
+  loadOlderBtn.textContent = "Load older messages";
+
+  loadingOlder = false;
   pendingMessages = [];
   loadingChat = false;
 }
@@ -748,9 +760,7 @@ async function renderMedia(msg, container) {
       img.alt = msg.fileName || "Image";
       img.style.cssText =
         "display:block;max-width:100%;width:260px;height:auto;border-radius:8px";
-      img.addEventListener("load", () => {
-        if (container.isConnected) messages.scrollTop = messages.scrollHeight;
-      });
+
       container.appendChild(img);
     } else if (type.startsWith("video/")) {
       const video = document.createElement("video");
@@ -791,3 +801,100 @@ async function renderMedia(msg, container) {
 }
 
 if (token && currentUserId) socket.connect();
+async function loadOlderMessages() {
+  if (loadingOlder || loadingChat || !oldestMessageId) return;
+
+  if (!socket.connected) {
+    alert("Please wait for reconnection");
+    return;
+  }
+
+  const version = chatVersion;
+
+  loadingOlder = true;
+  loadOlderBtn.disabled = true;
+  loadOlderBtn.textContent = "Loading...";
+
+  try {
+    let history = [];
+
+    if (activeGroup || activeUser) {
+      const event = activeGroup
+        ? "load_group_history"
+        : "load_personal_history";
+
+      const data = activeGroup
+        ? {
+            groupId: activeGroup.id,
+            beforeId: oldestMessageId,
+          }
+        : {
+            roomId: activeRoom,
+            beforeId: oldestMessageId,
+          };
+
+      history = await new Promise((resolve, reject) => {
+        socket.timeout(10000).emit(event, data, (error, response) => {
+          if (error || !response?.success) {
+            return reject(new Error("Failed to load older messages"));
+          }
+
+          resolve(response.messages || []);
+        });
+      });
+    } else {
+      const response = await fetch(`/message/all?beforeId=${oldestMessageId}`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (response.status === 401) return logout();
+
+      if (!response.ok) {
+        throw new Error("Failed to load older messages");
+      }
+
+      history = await response.json();
+    }
+
+    if (version !== chatVersion) return;
+
+    if (!history.length) {
+      loadOlderBtn.hidden = true;
+      return;
+    }
+
+    const previousHeight = messages.scrollHeight;
+    const previousScroll = messages.scrollTop;
+
+    const existingMessages = Array.from(messages.children);
+
+    history.sort((a, b) => Number(a.id) - Number(b.id)).forEach(displayMessage);
+
+    existingMessages.forEach((element) => {
+      messages.appendChild(element);
+    });
+
+    oldestMessageId = Number(history[0].id);
+
+    messages.scrollTop =
+      messages.scrollHeight - previousHeight + previousScroll;
+
+    loadOlderBtn.hidden = history.length < 50;
+  } catch (error) {
+    console.error(error);
+
+    if (version === chatVersion) {
+      alert("Unable to load older messages");
+    }
+  } finally {
+    if (version === chatVersion) {
+      loadingOlder = false;
+      loadOlderBtn.disabled = false;
+      loadOlderBtn.textContent = "Load older messages";
+    }
+  }
+}
+
+loadOlderBtn.addEventListener("click", loadOlderMessages);

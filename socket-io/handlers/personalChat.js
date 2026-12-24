@@ -1,8 +1,76 @@
 const User = require("../../models/user");
 const PersonalMessage = require("../../models/personalMessage");
+const ArchivedChat = require("../../models/archivedChat");
 const { validateMedia } = require("../../services/media");
+const getArchivedMessages = require("../../services/archiveHistory");
+const { Op } = require("sequelize");
+
+// Retrieve recent and archived personal messages
+async function getPersonalHistory(roomId, beforeId = null) {
+  const where = { roomId };
+
+  if (beforeId) {
+    where.id = {
+      [Op.lt]: beforeId,
+    };
+  }
+
+  const recentMessages = await PersonalMessage.findAll({
+    where,
+    order: [["id", "DESC"]],
+    limit: 50,
+  });
+
+  const archivedMessages = await getArchivedMessages(
+    "personal",
+    { roomId },
+    beforeId,
+  );
+
+  const uniqueMessages = new Map();
+
+  archivedMessages.forEach((msg) => {
+    uniqueMessages.set(Number(msg.id), msg);
+  });
+
+  recentMessages.forEach((msg) => {
+    uniqueMessages.set(Number(msg.id), msg.toJSON());
+  });
+
+  return [...uniqueMessages.values()]
+    .sort((a, b) => Number(b.id) - Number(a.id))
+    .slice(0, 50)
+    .reverse();
+}
+
+// Mark active and archived messages as read
+async function markMessagesRead(roomId, userId) {
+  await PersonalMessage.update(
+    { isRead: true },
+    {
+      where: {
+        roomId,
+        receiverId: userId,
+        isRead: false,
+      },
+    },
+  );
+
+  await ArchivedChat.update(
+    { isRead: true },
+    {
+      where: {
+        chatType: "personal",
+        roomId,
+        receiverId: userId,
+        isRead: false,
+      },
+    },
+  );
+}
 
 module.exports = (io, socket) => {
+  // Join personal conversation
   socket.on("join_room", async (data, callback) => {
     const reply = typeof callback === "function" ? callback : () => {};
 
@@ -48,24 +116,9 @@ module.exports = (io, socket) => {
       socket.data.activeRoom = roomId;
       socket.data.receiverId = receiverId;
 
-      await PersonalMessage.update(
-        { isRead: true },
-        {
-          where: {
-            roomId,
-            receiverId: senderId,
-            isRead: false,
-          },
-        },
-      );
+      await markMessagesRead(roomId, senderId);
 
-      const messages = await PersonalMessage.findAll({
-        where: { roomId },
-        order: [
-          ["createdAt", "ASC"],
-          ["id", "ASC"],
-        ],
-      });
+      const messages = await getPersonalHistory(roomId);
 
       reply({
         success: true,
@@ -82,6 +135,52 @@ module.exports = (io, socket) => {
     }
   });
 
+  // Load older personal messages
+  socket.on("load_personal_history", async (data, callback) => {
+    const reply = typeof callback === "function" ? callback : () => {};
+
+    try {
+      const roomId = socket.data.activeRoom;
+      const beforeId = Number(data?.beforeId);
+
+      if (socket.user.exp * 1000 <= Date.now()) {
+        return reply({
+          success: false,
+          message: "Session expired",
+        });
+      }
+
+      if (
+        !roomId ||
+        data?.roomId !== roomId ||
+        !socket.rooms.has(roomId) ||
+        !Number.isSafeInteger(beforeId) ||
+        beforeId <= 0
+      ) {
+        return reply({
+          success: false,
+          message: "Invalid history request",
+        });
+      }
+
+      const messages = await getPersonalHistory(roomId, beforeId);
+
+      reply({
+        success: true,
+        roomId,
+        messages,
+      });
+    } catch (error) {
+      console.error(error);
+
+      reply({
+        success: false,
+        message: "Failed to load older messages",
+      });
+    }
+  });
+
+  // Mark messages as read
   socket.on("mark_read", async (data) => {
     try {
       const roomId = data?.roomId;
@@ -95,21 +194,13 @@ module.exports = (io, socket) => {
       )
         return;
 
-      await PersonalMessage.update(
-        { isRead: true },
-        {
-          where: {
-            roomId,
-            receiverId: socket.user.userId,
-            isRead: false,
-          },
-        },
-      );
+      await markMessagesRead(roomId, socket.user.userId);
     } catch (error) {
       console.error(error);
     }
   });
 
+  // Leave personal conversation
   socket.on("leave_room", async () => {
     if (socket.data.activeRoom) {
       await socket.leave(socket.data.activeRoom);
@@ -119,6 +210,7 @@ module.exports = (io, socket) => {
     socket.data.receiverId = null;
   });
 
+  // Send personal messages
   socket.on("new_message", async (data, callback) => {
     const reply = typeof callback === "function" ? callback : () => {};
 
