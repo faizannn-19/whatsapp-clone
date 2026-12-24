@@ -16,31 +16,22 @@
         </div>
 
         <div class="search-box">
-          <input type="text" id="searchInput" placeholder="Search contacts" />
+          <input
+            type="text"
+            id="searchInput"
+            placeholder="Search by email or phone"
+          />
+          <button id="searchBtn">Search</button>
         </div>
 
-        <div class="contact-list">
-          <div class="contact active" data-name="Rahul">
-            <div class="avatar">R</div>
-            <div class="contact-info">
-              <h3>Rahul</h3>
-              <p>Hey! How are you?</p>
-            </div>
-          </div>
+        <div id="searchResults"></div>
 
-          <div class="contact" data-name="Ahmed">
-            <div class="avatar">A</div>
+        <div class="contact-list" id="contactList">
+          <div class="contact active" id="communityChat">
+            <div class="avatar">G</div>
             <div class="contact-info">
-              <h3>Ahmed</h3>
-              <p>Hello!</p>
-            </div>
-          </div>
-
-          <div class="contact" data-name="Sarah">
-            <div class="avatar">S</div>
-            <div class="contact-info">
-              <h3>Sarah</h3>
-              <p>Thank you!</p>
+              <h3>General Chat</h3>
+              <p>Community chat</p>
             </div>
           </div>
         </div>
@@ -48,40 +39,14 @@
 
       <main class="chat-window">
         <header class="chat-header">
-          <div class="avatar" id="chatAvatar">R</div>
+          <div class="avatar" id="chatAvatar">G</div>
           <div>
-            <h3 id="chatName">Rahul</h3>
-            <p>Demo contact</p>
+            <h3 id="chatName">General Chat</h3>
+            <p id="chatStatus">Community chat</p>
           </div>
         </header>
 
-        <div class="messages" id="messages">
-          <div class="date-label">Today</div>
-
-          <div class="message received">
-            <p>Hey! How are you?</p>
-            <span class="timestamp">10:30 AM</span>
-          </div>
-
-          <div class="message sent">
-            <p>I'm good! How about you?</p>
-            <span class="timestamp">10:31 AM</span>
-          </div>
-        </div>
-
-        <!-- Personal message recipient -->
-        <div style="padding: 10px">
-          <label for="receiverId">Send to:</label>
-
-          <input
-            type="number"
-            id="receiverId"
-            min="1"
-            placeholder="Enter receiver's user ID"
-          />
-
-          <small>Leave empty for community chat.</small>
-        </div>
+        <div class="messages" id="messages"></div>
 
         <form class="message-form" id="messageForm">
           <input

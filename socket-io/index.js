@@ -11,6 +11,9 @@ module.exports = (server) => {
   io.on("connection", (socket) => {
     console.log("User connected:", socket.user.userId);
 
+    // Join a dedicated notification room
+    socket.join(`user:${socket.user.userId}`);
+
     chatHandler(io, socket);
     personalChatHandler(io, socket);
 

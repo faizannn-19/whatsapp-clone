@@ -1,43 +1,59 @@
 const token = sessionStorage.getItem("token");
-const socket = io("http://localhost:3000", {
-  auth: { token },
-  autoConnect: false,
-});
-let currentUserId = null;
-
-if (token) {
-  try {
-    const payload = token.split(".")[1];
-    const decoded = JSON.parse(
-      atob(payload.replace(/-/g, "+").replace(/_/g, "/")),
-    );
-
-    currentUserId = decoded.userId;
-  } catch (error) {
-    sessionStorage.removeItem("token");
-    window.location.replace("login.html");
-  }
-}
 
 if (!token) {
   window.location.replace("login.html");
 }
 
+let currentUserId = null;
+
+try {
+  const payload = token.split(".")[1];
+  currentUserId = JSON.parse(
+    atob(payload.replace(/-/g, "+").replace(/_/g, "/")),
+  ).userId;
+} catch (error) {
+  sessionStorage.removeItem("token");
+  window.location.replace("login.html");
+}
+
+const socket = io({
+  auth: { token },
+  autoConnect: false,
+});
+
 const messages = document.getElementById("messages");
 const messageForm = document.getElementById("messageForm");
 const messageInput = document.getElementById("messageInput");
-const contacts = document.querySelectorAll(".contact");
 const searchInput = document.getElementById("searchInput");
+const searchBtn = document.getElementById("searchBtn");
+const searchResults = document.getElementById("searchResults");
+const contactList = document.getElementById("contactList");
+const communityChat = document.getElementById("communityChat");
 const chatName = document.getElementById("chatName");
 const chatAvatar = document.getElementById("chatAvatar");
+const chatStatus = document.getElementById("chatStatus");
 
-// Display a message
+let activeUser = null;
+let activeRoom = null;
+let loadingChat = true;
+let chatVersion = 0;
+
+const unreadCounts = {};
+
+function logout() {
+  socket.disconnect();
+  sessionStorage.removeItem("token");
+  window.location.replace("login.html");
+}
+
 function displayMessage(msg) {
-  if (document.getElementById(`message-${msg.id}`)) {
-    return;
-  }
+  const id = `message-${msg.id}`;
+
+  if (document.getElementById(id)) return;
+
   const div = document.createElement("div");
-  div.id = `message-${msg.id}`;
+  div.id = id;
+
   div.className =
     Number(msg.senderId) === Number(currentUserId)
       ? "message sent"
@@ -48,7 +64,6 @@ function displayMessage(msg) {
 
   const time = document.createElement("span");
   time.className = "timestamp";
-
   time.textContent = new Date(msg.createdAt).toLocaleTimeString([], {
     hour: "2-digit",
     minute: "2-digit",
@@ -56,18 +71,222 @@ function displayMessage(msg) {
 
   div.append(text, time);
   messages.appendChild(div);
-
   messages.scrollTop = messages.scrollHeight;
 }
 
-// Handle expired token
-function logout() {
-  sessionStorage.removeItem("token");
-  window.location.replace("login.html");
+function renderHistory(history) {
+  messages.innerHTML = "";
+
+  [...history, ...pendingMessages]
+    .sort((a, b) => Number(a.id) - Number(b.id))
+    .forEach(displayMessage);
+
+  pendingMessages = [];
+  loadingChat = false;
 }
 
-// Retrieve saved messages
-async function loadMessages() {
+function receiveMessage(msg) {
+  if (loadingChat) {
+    pendingMessages.push(msg);
+  } else {
+    displayMessage(msg);
+  }
+}
+
+// Search by email or phone number
+async function searchUsers() {
+  const query = searchInput.value.trim();
+
+  if (!query) return;
+
+  searchResults.textContent = "Searching...";
+
+  try {
+    const response = await fetch(
+      `/user/search?query=${encodeURIComponent(query)}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      },
+    );
+
+    if (response.status === 401) return logout();
+
+    if (!response.ok) {
+      throw new Error("Search failed");
+    }
+
+    const users = await response.json();
+    searchResults.innerHTML = "";
+
+    if (!users.length) {
+      searchResults.textContent = "No user found";
+      return;
+    }
+
+    users.forEach((user) => {
+      const contact = createContact(user);
+
+      contact.addEventListener("click", () => {
+        addContact(user);
+        openPersonalChat(user);
+        searchResults.innerHTML = "";
+        searchInput.value = "";
+      });
+
+      searchResults.appendChild(contact);
+    });
+  } catch (error) {
+    searchResults.textContent = "Unable to search users";
+  }
+}
+async function loadConversations() {
+  try {
+    const response = await fetch("/user/conversations", {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (response.status === 401) return logout();
+
+    if (!response.ok) {
+      throw new Error("Failed to load conversations");
+    }
+
+    const users = await response.json();
+
+    users.forEach((user) => {
+      addContact(user);
+
+      const contact = document.getElementById(`contact-${user.id}`);
+
+      if (contact) {
+        contact.querySelector(".contact-info p").textContent = user.lastMessage;
+
+        unreadCounts[user.id] = Number(user.unreadCount) || 0;
+
+        contact.querySelector(".unread-badge")?.remove();
+
+        if (unreadCounts[user.id] > 0) {
+          const badge = document.createElement("span");
+
+          badge.className = "unread-badge";
+          badge.textContent = unreadCounts[user.id];
+
+          contact.appendChild(badge);
+        }
+      }
+    });
+  } catch (error) {
+    console.error(error);
+  }
+}
+function createContact(user) {
+  const contact = document.createElement("div");
+  contact.className = "contact";
+
+  const avatar = document.createElement("div");
+  avatar.className = "avatar";
+  avatar.textContent = user.name.charAt(0).toUpperCase();
+
+  const info = document.createElement("div");
+  info.className = "contact-info";
+
+  const name = document.createElement("h3");
+  name.textContent = user.name;
+
+  const description = document.createElement("p");
+  description.textContent = "Personal chat";
+
+  info.append(name, description);
+  contact.append(avatar, info);
+
+  return contact;
+}
+
+function addContact(user) {
+  if (document.getElementById(`contact-${user.id}`)) return;
+
+  const contact = createContact(user);
+  contact.id = `contact-${user.id}`;
+
+  contact.addEventListener("click", () => {
+    openPersonalChat(user);
+  });
+
+  contactList.appendChild(contact);
+}
+
+function highlightContact(id) {
+  document.querySelectorAll(".contact").forEach((contact) => {
+    contact.classList.remove("active");
+  });
+
+  document.getElementById(id)?.classList.add("active");
+}
+
+// Open personal conversation
+function openPersonalChat(user) {
+  if (!socket.connected || loadingChat) return;
+
+  const version = ++chatVersion;
+
+  activeUser = user;
+  activeRoom = null;
+  loadingChat = true;
+  pendingMessages = [];
+
+  messages.innerHTML = "";
+  chatName.textContent = user.name;
+  chatAvatar.textContent = user.name.charAt(0).toUpperCase();
+  chatStatus.textContent = "Personal chat";
+
+  highlightContact(`contact-${user.id}`);
+
+  socket
+    .timeout(10000)
+    .emit("join_room", { receiverId: user.id }, (error, response) => {
+      if (version !== chatVersion) return;
+
+      if (error || !response?.success) {
+        alert(response?.message || "Unable to open chat");
+        openCommunityChat();
+        return;
+      }
+
+      activeRoom = response.roomId;
+      renderHistory(response.messages || []);
+      unreadCounts[user.id] = 0;
+
+      document
+        .getElementById(`contact-${user.id}`)
+        ?.querySelector(".unread-badge")
+        ?.remove();
+    });
+}
+
+// Open community conversation
+async function openCommunityChat() {
+  const version = ++chatVersion;
+
+  if (socket.connected) {
+    socket.emit("leave_room");
+  }
+
+  activeUser = null;
+  activeRoom = null;
+  loadingChat = true;
+  pendingMessages = [];
+
+  chatName.textContent = "General Chat";
+  chatAvatar.textContent = "G";
+  chatStatus.textContent = "Community chat";
+
+  highlightContact("communityChat");
+  messages.innerHTML = "";
+
   try {
     const response = await fetch("/message/all", {
       headers: {
@@ -75,9 +294,7 @@ async function loadMessages() {
       },
     });
 
-    if (response.status === 401) {
-      return logout();
-    }
+    if (response.status === 401) return logout();
 
     if (!response.ok) {
       throw new Error("Failed to load messages");
@@ -85,36 +302,39 @@ async function loadMessages() {
 
     const data = await response.json();
 
-    messages.innerHTML = "";
+    if (version !== chatVersion) return;
 
-    data.forEach(displayMessage);
+    renderHistory(data);
   } catch (error) {
-    alert("Unable to load messages");
+    if (version !== chatVersion) return;
+
+    loadingChat = false;
+    alert("Unable to load community messages");
   }
 }
 
-// Send and store message
+// Send messages
 messageForm.addEventListener("submit", (e) => {
   e.preventDefault();
 
   const message = messageInput.value.trim();
-  const receiverId = document.getElementById("receiverId").value;
 
   if (!message) return;
 
-  if (!socket.connected) {
-    alert("Server disconnected. Please try again.");
+  if (!socket.connected || loadingChat) {
+    alert("Please wait for the chat to connect.");
     return;
   }
+
+  if (activeUser && !activeRoom) return;
 
   const button = messageForm.querySelector("button");
   button.disabled = true;
 
-  const event = receiverId ? "new_message" : "sendMessage";
+  const version = chatVersion;
+  const event = activeUser ? "new_message" : "sendMessage";
 
-  const data = receiverId
-    ? { receiverId: Number(receiverId), message }
-    : { message };
+  const data = activeUser ? { roomId: activeRoom, message } : { message };
 
   socket.timeout(10000).emit(event, data, (error, response) => {
     button.disabled = false;
@@ -125,82 +345,77 @@ messageForm.addEventListener("submit", (e) => {
     }
 
     if (response?.success) {
-      messageInput.value = "";
-      messageInput.focus();
+      if (version === chatVersion && messageInput.value.trim() === message) {
+        messageInput.value = "";
+        messageInput.focus();
+      }
     } else {
       alert(response?.message || "Failed to send message");
     }
   });
 });
 
-// Search contacts
-searchInput.addEventListener("input", () => {
-  const query = searchInput.value.toLowerCase();
-
-  contacts.forEach((contact) => {
-    contact.style.display = contact.dataset.name.toLowerCase().includes(query)
-      ? "flex"
-      : "none";
-  });
-});
-
-// Temporary saved messages view
-chatName.textContent = "General Chat";
-chatAvatar.textContent = "G";
-
-document.querySelector(".chat-header p").textContent = "Community chat";
-
-contacts.forEach((contact) => {
-  contact.classList.remove("active");
-});
-
-// Logout
-document.getElementById("logoutBtn").addEventListener("click", logout);
-
+// Receive community messages
 socket.on("newMessage", (msg) => {
-  displayMessage(msg);
+  if (!activeUser) {
+    receiveMessage(msg);
+  }
 });
+
+// Receive personal messages
 socket.on("new_message", (msg) => {
-  const div = document.createElement("div");
+  if (!activeUser) return;
 
-  div.className =
-    Number(msg.senderId) === Number(currentUserId)
-      ? "message sent"
-      : "message received";
+  const expectedRoom = `private:${Math.min(currentUserId, activeUser.id)}:${Math.max(currentUserId, activeUser.id)}`;
 
-  const label = document.createElement("small");
-  label.textContent = `Private: User ${msg.senderId} → User ${msg.receiverId}`;
-  label.style.color = "#128C7E";
+  if (msg.roomId === expectedRoom) {
+    receiveMessage(msg);
 
-  const text = document.createElement("p");
-  text.textContent = msg.message;
-
-  const time = document.createElement("span");
-  time.className = "timestamp";
-
-  time.textContent = new Date(msg.createdAt).toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-
-  div.append(label, text, time);
-
-  messages.appendChild(div);
-  messages.scrollTop = messages.scrollHeight;
-});
-
-socket.on("connect", () => {
-  console.log("WebSocket connected");
-
-  socket.timeout(5000).emit("join_room", (error, response) => {
-    if (!error && response?.success) {
-      console.log("Personal room joined successfully");
-    } else {
-      console.error("Failed to join personal room");
+    if (Number(msg.receiverId) === Number(currentUserId)) {
+      socket.emit("mark_read", {
+        roomId: msg.roomId,
+      });
     }
-  });
+  }
+});
+socket.on("personal_notification", ({ sender, message }) => {
+  addContact(sender);
 
-  loadMessages();
+  const contact = document.getElementById(`contact-${sender.id}`);
+
+  if (!contact) return;
+
+  const preview = contact.querySelector(".contact-info p");
+  preview.textContent = message.message;
+
+  if (Number(activeUser?.id) !== Number(sender.id)) {
+    unreadCounts[sender.id] = (unreadCounts[sender.id] || 0) + 1;
+
+    let badge = contact.querySelector(".unread-badge");
+
+    if (!badge) {
+      badge = document.createElement("span");
+      badge.className = "unread-badge";
+      contact.appendChild(badge);
+    }
+
+    badge.textContent = unreadCounts[sender.id];
+  }
+
+  communityChat.after(contact);
+});
+// Socket connection
+socket.on("connect", () => {
+  console.log("Socket connected");
+  loadConversations();
+
+  loadingChat = false;
+
+  if (activeUser) {
+    openPersonalChat(activeUser);
+  } else {
+    openCommunityChat();
+  }
 });
 
 socket.on("connect_error", (error) => {
@@ -211,6 +426,20 @@ socket.on("connect_error", (error) => {
   }
 });
 
-if (token) {
+searchBtn.addEventListener("click", searchUsers);
+
+searchInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    searchUsers();
+  }
+});
+
+communityChat.addEventListener("click", () => {
+  if (!loadingChat) openCommunityChat();
+});
+
+document.getElementById("logoutBtn").addEventListener("click", logout);
+
+if (token && currentUserId) {
   socket.connect();
 }

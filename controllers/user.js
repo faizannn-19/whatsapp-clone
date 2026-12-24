@@ -1,3 +1,4 @@
+const PersonalMessage = require("../models/personalMessage");
 const User = require("../models/user");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
@@ -95,6 +96,89 @@ exports.login = async (req, res) => {
   } catch (error) {
     res.status(500).json({
       message: "Login failed",
+    });
+  }
+};
+exports.searchUsers = async (req, res) => {
+  try {
+    const query = String(req.query.query || "").trim();
+
+    if (!query) {
+      return res.status(400).json({
+        message: "Enter an email or phone number",
+      });
+    }
+
+    const users = await User.findAll({
+      where: {
+        [Op.or]: [{ email: query }, { phone: query }],
+        id: {
+          [Op.ne]: req.user.userId,
+        },
+      },
+      attributes: ["id", "name"],
+    });
+
+    res.status(200).json(users);
+  } catch (error) {
+    console.error(error);
+
+    res.status(500).json({
+      message: "Failed to search users",
+    });
+  }
+};
+exports.getConversations = async (req, res) => {
+  try {
+    const userId = Number(req.user.userId);
+
+    const messages = await PersonalMessage.findAll({
+      where: {
+        [Op.or]: [{ senderId: userId }, { receiverId: userId }],
+      },
+      order: [
+        ["createdAt", "DESC"],
+        ["id", "DESC"],
+      ],
+    });
+
+    const conversations = new Map();
+
+    for (const msg of messages) {
+      const otherId =
+        Number(msg.senderId) === userId ? msg.receiverId : msg.senderId;
+
+      if (conversations.has(otherId)) continue;
+
+      const user = await User.findByPk(otherId, {
+        attributes: ["id", "name"],
+      });
+
+      if (user) {
+        const unreadCount = await PersonalMessage.count({
+          where: {
+            senderId: otherId,
+            receiverId: userId,
+            isRead: false,
+          },
+        });
+
+        conversations.set(otherId, {
+          id: user.id,
+          name: user.name,
+          lastMessage: msg.message,
+          createdAt: msg.createdAt,
+          unreadCount,
+        });
+      }
+    }
+
+    res.status(200).json([...conversations.values()]);
+  } catch (error) {
+    console.error(error);
+
+    res.status(500).json({
+      message: "Failed to load conversations",
     });
   }
 };
